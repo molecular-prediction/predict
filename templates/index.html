@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AI_for_gnr</title>
-  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}?v=api-toggle-2">
 </head>
 <body>
   <main class="shell">
@@ -26,9 +26,9 @@
           <textarea name="smile_text" rows="6" placeholder="在这里粘贴 smile 码"></textarea>
         </label>
 
-        <label class="field checkbox-field">
+        <label class="checkbox-field">
           <input type="checkbox" name="use_api" value="true" />
-          <span>调用 API 进行 LLM 评判</span>
+          <span class="checkbox-label">调用 API 进行 LLM 评判</span>
         </label>
 
         <button type="submit">开始处理</button>

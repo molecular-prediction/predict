@@ -98,14 +98,26 @@ body {
   gap: 6px;
 }
 
-.checkbox-field {
-  display: flex;
+.form .checkbox-field {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
+  justify-self: start;
+  cursor: pointer;
 }
 
-.checkbox-field input[type="checkbox"] {
+.form .checkbox-field input[type="checkbox"] {
+  flex: 0 0 auto;
   margin: 0;
+}
+
+.checkbox-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  line-height: 1;
 }
 
 .field span {
