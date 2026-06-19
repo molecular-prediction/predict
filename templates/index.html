@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AI_for_gnr</title>
-  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}?v=ketcher-input-1">
+  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}?v=ketcher-input-2">
 </head>
 <body>
   <main class="shell">
@@ -28,20 +28,23 @@
 
         <div class="divider">或者</div>
 
-        <section class="ketcher-field" aria-label="绘制结构（Ketcher）">
-          <div class="ketcher-head">
-            <span>绘制结构（Ketcher）</span>
-            <button type="button" id="use-ketcher">使用绘制结构</button>
-          </div>
-          <iframe
-            id="ketcher-frame"
-            class="ketcher-frame"
-            src="/static/vendor/ketcher/index.html"
-            title="Ketcher molecule editor"
-            sandbox="allow-scripts allow-same-origin"
-          ></iframe>
-          <div id="ketcher-status" class="empty">Ketcher 加载中...</div>
-        </section>
+        <details class="ketcher-details" id="ketcher-details">
+          <summary>结构式绘制（Ketcher）</summary>
+          <section class="ketcher-field" aria-label="绘制结构（Ketcher）">
+            <div class="ketcher-head">
+              <span>绘制完成后写入 SMILES 输入框</span>
+              <button type="button" id="use-ketcher">使用绘制结构</button>
+            </div>
+            <iframe
+              id="ketcher-frame"
+              class="ketcher-frame"
+              data-src="/static/vendor/ketcher/index.html"
+              title="Ketcher molecule editor"
+              sandbox="allow-scripts allow-same-origin"
+            ></iframe>
+            <div id="ketcher-status" class="empty">展开后加载 Ketcher。</div>
+          </section>
+        </details>
 
         <label class="checkbox-field">
           <input type="checkbox" name="use_api" value="true" />
@@ -157,12 +160,13 @@
 <script>
 (function() {
   const form = document.getElementById("gnr-form");
+  const details = document.getElementById("ketcher-details");
   const frame = document.getElementById("ketcher-frame");
   const useButton = document.getElementById("use-ketcher");
   const statusEl = document.getElementById("ketcher-status");
   const smilesInput = document.querySelector('textarea[name="smile_text"]');
   const fileInput = document.querySelector('input[name="smile_file"]');
-  if (!form || !frame || !useButton || !statusEl || !smilesInput) return;
+  if (!form || !details || !frame || !useButton || !statusEl || !smilesInput) return;
 
   let ketcherReady = false;
 
@@ -176,6 +180,13 @@
       return frame.contentWindow && frame.contentWindow.ketcher;
     } catch (error) {
       return null;
+    }
+  }
+
+  function loadKetcher() {
+    if (!frame.getAttribute("src")) {
+      frame.setAttribute("src", frame.dataset.src);
+      setKetcherStatus("Ketcher 加载中...");
     }
   }
 
@@ -217,13 +228,20 @@
     }, 600);
   });
 
+  details.addEventListener("toggle", function() {
+    if (details.open) loadKetcher();
+  });
+
   useButton.addEventListener("click", function() {
+    loadKetcher();
     syncKetcherToTextarea();
   });
 
   form.addEventListener("submit", async function(event) {
     const hasFile = fileInput && fileInput.files && fileInput.files.length > 0;
     if (hasFile || smilesInput.value.trim()) return;
+
+    if (!details.open) return;
 
     event.preventDefault();
     const synced = await syncKetcherToTextarea({ silent: true });
