@@ -16,6 +16,7 @@ from gnr_graph import (
     partition_into_tiles,
     read_smiles_and_generate_coords,
 )
+from gnr_geometry import get_ribbon_geometry
 from gnr_pathfinder import EdgeCuttingPathFinder
 from llm_provider import OpenAILLMProvider, SmileJudgement
 from gnr_smiles import generate_monomer_smiles_periodic
@@ -361,7 +362,8 @@ def run_generation_pipeline(
 
         for template_tile in template_tiles:
             template_hex_by_id = {h.id: h for h in template_tile}
-            template_finder = EdgeCuttingPathFinder(template_tile, all_adj, k_cols=k)
+            geometry = get_ribbon_geometry(edge_type, template_tile)
+            template_finder = EdgeCuttingPathFinder(template_tile, all_adj, k_cols=k, geometry=geometry)
             all_possible_paths = template_finder.find_all_paths()
             if not all_possible_paths:
                 continue
