@@ -128,38 +128,86 @@ body {
   letter-spacing: 0.05em;
 }
 
-.ketcher-details {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg);
+.input-mode-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
-.ketcher-details summary {
-  padding: 12px 14px;
-  cursor: pointer;
+.input-mode-group legend {
+  grid-column: 1 / -1;
+  margin-bottom: 6px;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-tertiary);
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  list-style-position: inside;
 }
 
-.ketcher-details[open] summary {
-  border-bottom: 1px solid var(--border);
+.input-mode-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
 }
 
-.ketcher-field {
+.input-mode-option:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-hover);
+}
+
+.input-mode-option:has(input:checked) {
+  border-color: var(--text-primary);
+  background: var(--accent-subtle);
+}
+
+.input-mode-option:has(input:focus-visible) {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.input-mode-option input {
+  margin: 0;
+  flex: 0 0 auto;
+}
+
+.input-mode-option span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.input-panel {
+  display: block;
+}
+
+.input-panel[hidden] {
+  display: none;
+}
+
+.ketcher-panel {
   display: grid;
   gap: 10px;
   padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
 }
 
 .ketcher-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
 }
 
 .ketcher-head span {
@@ -168,20 +216,6 @@ body {
   color: var(--text-tertiary);
   text-transform: uppercase;
   letter-spacing: 0.05em;
-}
-
-.ketcher-head button {
-  justify-self: end;
-  padding: 7px 12px;
-  font-size: 12px;
-  background: var(--bg);
-  color: var(--text-primary);
-  border-color: var(--border);
-}
-
-.ketcher-head button:hover {
-  background: var(--bg-hover);
-  border-color: var(--border-hover);
 }
 
 .ketcher-frame {
@@ -523,6 +557,10 @@ details.capped-details .capped-list {
 
   .hero h1 {
     font-size: 28px;
+  }
+
+  .input-mode-group {
+    grid-template-columns: 1fr;
   }
 
   .grid {
