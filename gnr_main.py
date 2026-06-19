@@ -1,7 +1,7 @@
 import logging
 import os
 
-from gnr_service import clean_pycache, run_pipeline
+from gnr_service import clean_pycache, run_generation_pipeline
 
 
 logging.basicConfig(
@@ -11,7 +11,7 @@ logging.basicConfig(
 
 def main():
     input_file = "smile/gnr_7ac_segment.smi"
-    result = run_pipeline(input_file)
+    result = run_generation_pipeline(input_file)
     if not result.found_any_global:
         print("\n未找到任何有效的切割方案。")
     else:
