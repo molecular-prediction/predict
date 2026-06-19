@@ -128,6 +128,53 @@ body {
   letter-spacing: 0.05em;
 }
 
+.ketcher-field {
+  display: grid;
+  gap: 10px;
+}
+
+.ketcher-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ketcher-head span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.ketcher-head button {
+  justify-self: end;
+  padding: 7px 12px;
+  font-size: 12px;
+  background: var(--bg);
+  color: var(--text-primary);
+  border-color: var(--border);
+}
+
+.ketcher-head button:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-hover);
+}
+
+.ketcher-frame {
+  width: 100%;
+  height: clamp(420px, 52vh, 620px);
+  display: block;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: #fff;
+}
+
+.ketcher-error {
+  color: var(--red);
+}
+
 input[type="file"] {
   width: 100%;
   border-radius: var(--radius-sm);
