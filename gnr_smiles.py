@@ -530,7 +530,6 @@ def _extract_armchair_capped_monomers(
 def _generate_armchair_monomers(
     original_mol,
     all_hexes: List[BenzeneHex],
-    global_cutting_plan: Dict[int, List[Tuple[int, int]]] | GlobalCutPlan,
     raw_smi_filename: str,
     capped_smi_filename: str,
     img_filename: str,
@@ -541,14 +540,6 @@ def _generate_armchair_monomers(
     与 zigzag 路径完全隔离，不共用窗口/封端逻辑。
     """
     result = MonomerGenerationResult()
-
-    cutting_edges = global_cutting_plan
-    if isinstance(global_cutting_plan, GlobalCutPlan):
-        cutting_edges = global_cutting_plan.cutting_edges
-    _cut_boundary_hex_ids, cut_atom_bonds = _collect_cut_boundary(original_mol, all_hexes, cutting_edges)
-    if not cut_atom_bonds:
-        result.failure_reason = "armchair: no molecular cut bonds mapped from cut path"
-        return result
 
     stack_of, num_stacks = _assign_vertical_stacks(all_hexes)
     if num_stacks == 0:
@@ -684,7 +675,6 @@ def generate_monomer_smiles_periodic(original_mol, all_hexes: List[BenzeneHex],
     if edge_type == "armchair":
         return _generate_armchair_monomers(
             original_mol, all_hexes,
-            global_cutting_plan,
             raw_smi_filename, capped_smi_filename, img_filename,
         )
 
