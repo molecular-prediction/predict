@@ -26,6 +26,11 @@
           <textarea name="smile_text" rows="6" placeholder="在这里粘贴 smile 码"></textarea>
         </label>
 
+        <label class="field checkbox-field">
+          <input type="checkbox" name="use_api" value="true" />
+          <span>调用 API 进行 LLM 评判</span>
+        </label>
+
         <button type="submit">开始处理</button>
       </form>
     </section>
@@ -143,6 +148,7 @@
   function renderJudgements(data) {
     if (!data.artifacts) return [0, 0];
     let totalDone = 0;
+    let totalExpected = 0;
     for (const art of data.artifacts) {
       const block = document.querySelector('[data-judge-block="' + art.base_name + '"]');
       if (!block) continue;

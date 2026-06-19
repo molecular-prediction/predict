@@ -240,6 +240,7 @@ async def run_web(
     background_tasks: BackgroundTasks,
     smile_text: str = Form(default=""),
     smile_file: Optional[UploadFile] = File(default=None),
+    use_api: bool = Form(default=False),
 ):
     temp_input_path = None
     try:
@@ -272,16 +273,18 @@ async def run_web(
 
         result = run_generation_pipeline(str(saved_input))
         run_id = uuid.uuid4().hex[:12]
-        _judging_store[run_id] = {"done": False, "artifacts": [], "token_usage": {}}
         _results_store[run_id] = {
             "result": result,
             "artifacts_view": [_artifact_to_view(item) for item in result.artifacts],
             "input_smiles": result.input_smiles,
             "error": None,
+            "use_api": use_api,
         }
+        if use_api:
+            _judging_store[run_id] = {"done": False, "artifacts": [], "token_usage": {}}
+            background_tasks.add_task(_judge_artifacts_background, run_id, result.artifacts)
         # 登记 run 并惰性清理已过期/超量的旧条目，防止内存无限增长
         _register_run(run_id)
-        background_tasks.add_task(_judge_artifacts_background, run_id, result.artifacts)
         # POST-Redirect-GET: 重定向到结果页，刷新不会重新提交表单
         return RedirectResponse(url=f"/result/{run_id}", status_code=303)
     except Exception as exc:
@@ -331,8 +334,8 @@ def result_page(request: Request, run_id: str):
             "error": stored["error"],
             "saved_input": None,
             "input_smiles": stored["input_smiles"],
-            "judging_async": True,
-            "run_id": run_id,
+            "judging_async": stored.get("use_api", False),
+            "run_id": run_id if stored.get("use_api", False) else "",
         },
     )
 
