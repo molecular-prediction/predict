@@ -562,35 +562,9 @@ def _extract_armchair_q_window_capped_monomers(
     if len(broken_sites) != 4:
         return []
 
-    conf = original_mol.GetConformer()
-    center_x = sum(conf.GetAtomPosition(site).x for site in broken_sites) / len(broken_sites)
-    center_y = sum(conf.GetAtomPosition(site).y for site in broken_sites) / len(broken_sites)
-    site_sides = {}
-    for site in broken_sites:
-        pos = conf.GetAtomPosition(site)
-        site_sides[site] = {
-            "lateral": "left" if pos.x < center_x else "right",
-            "vertical": "bottom" if pos.y < center_y else "top",
-        }
-
-    def valid_periodic_assignment(br_sites):
-        methyl_sites = [site for site in broken_sites if site not in br_sites]
-        br_lateral = {site_sides[site]["lateral"] for site in br_sites}
-        br_vertical = {site_sides[site]["vertical"] for site in br_sites}
-        methyl_lateral = {site_sides[site]["lateral"] for site in methyl_sites}
-        methyl_vertical = {site_sides[site]["vertical"] for site in methyl_sites}
-        return (
-            br_lateral == {"left", "right"}
-            and br_vertical == {"top", "bottom"}
-            and methyl_lateral == {"left", "right"}
-            and methyl_vertical == {"top", "bottom"}
-        )
-
     capped_mols = []
     for br_sites in combinations(broken_sites, 2):
         br_site_set = set(br_sites)
-        if not valid_periodic_assignment(br_site_set):
-            continue
         rw_mol = Chem.RWMol(base_rw_mol)
         for site in broken_sites:
             cap_symbol = "Br" if site in br_site_set else "C"
