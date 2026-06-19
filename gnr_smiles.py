@@ -1,5 +1,6 @@
 import os
 import math
+from itertools import combinations
 from pathlib import Path
 from dataclasses import dataclass, field
 from typing import List, Dict, Tuple
@@ -9,8 +10,6 @@ from gnr_types import BenzeneHex, GlobalCutPlan
 from gnr_graph import (
     classify_edge_type,
     _cluster_1d,
-    _vertical_stack_heights,
-    _minimal_sequence_period,
 )
 
 
@@ -527,10 +526,63 @@ def _extract_armchair_capped_monomers(
     return capped_mols
 
 
+def _extract_armchair_q_window_capped_monomers(
+    original_mol,
+    window_hexes: List[BenzeneHex],
+) -> List[Chem.Mol]:
+    monomer_atoms = set(aid for h in window_hexes for aid in h.atom_indices)
+    if not monomer_atoms:
+        return []
+
+    base_rw_mol = Chem.RWMol()
+    old_to_new_map = {}
+    sorted_old_indices = sorted(monomer_atoms)
+    for old_idx in sorted_old_indices:
+        atom = original_mol.GetAtomWithIdx(old_idx)
+        new_idx = base_rw_mol.AddAtom(Chem.Atom(atom.GetSymbol()))
+        base_rw_mol.GetAtomWithIdx(new_idx).SetFormalCharge(atom.GetFormalCharge())
+        old_to_new_map[old_idx] = new_idx
+
+    for old_idx in sorted_old_indices:
+        orig_atom = original_mol.GetAtomWithIdx(old_idx)
+        for neighbor in orig_atom.GetNeighbors():
+            n_idx = neighbor.GetIdx()
+            if n_idx in monomer_atoms and n_idx > old_idx:
+                bond = original_mol.GetBondBetweenAtoms(old_idx, n_idx)
+                if bond:
+                    base_rw_mol.AddBond(old_to_new_map[old_idx], old_to_new_map[n_idx], bond.GetBondType())
+
+    broken_sites = []
+    for old_idx in sorted_old_indices:
+        for neighbor in original_mol.GetAtomWithIdx(old_idx).GetNeighbors():
+            if neighbor.GetIdx() not in monomer_atoms:
+                broken_sites.append(old_idx)
+                break
+
+    if len(broken_sites) != 4:
+        return []
+
+    capped_mols = []
+    for br_sites in combinations(broken_sites, 2):
+        br_site_set = set(br_sites)
+        rw_mol = Chem.RWMol(base_rw_mol)
+        for site in broken_sites:
+            cap_symbol = "Br" if site in br_site_set else "C"
+            cap = rw_mol.AddAtom(Chem.Atom(cap_symbol))
+            rw_mol.AddBond(old_to_new_map[site], cap, Chem.BondType.SINGLE)
+        try:
+            Chem.SanitizeMol(rw_mol)
+            capped_mols.append(rw_mol.GetMol())
+        except Exception:
+            pass
+    return capped_mols
+
+
 def _generate_armchair_monomers(
     original_mol,
     all_hexes: List[BenzeneHex],
     global_cutting_plan: Dict[int, List[Tuple[int, int]]] | GlobalCutPlan,
+    k: int,
     raw_smi_filename: str,
     capped_smi_filename: str,
     img_filename: str,
@@ -555,66 +607,66 @@ def _generate_armchair_monomers(
         result.failure_reason = "armchair: no vertical stacks detected"
         return result
 
-    heights = _vertical_stack_heights(all_hexes)
-    period_stacks = _minimal_sequence_period(heights)
-    window_width = period_stacks + 1
-    if window_width > num_stacks:
+    max_q = max(1, min(k, num_stacks))
+    q_values = list(range(1, max_q + 1))
+    if not q_values:
         result.failure_reason = "armchair: ribbon too short for one periodic window"
         return result
-
-    atom_to_stacks: Dict[int, set] = {}
-    for h in all_hexes:
-        for aid in h.atom_indices:
-            atom_to_stacks.setdefault(aid, set()).add(stack_of[h.id])
 
     raw_results = []
     unique_raw_smiles = set()
     capped_results = []
     unique_capped_smiles = set()
 
-    for start_stack in range(num_stacks - window_width + 1):
-        window_stacks = set(range(start_stack, start_stack + window_width))
-        window_hexes = [h for h in all_hexes if stack_of[h.id] in window_stacks]
-        if not window_hexes:
-            continue
+    for q in q_values:
+        for start_stack in range(num_stacks - q + 1):
+            if start_stack == 0 or start_stack + q == num_stacks:
+                continue
+            window_stacks = set(range(start_stack, start_stack + q))
+            window_hexes = [h for h in all_hexes if stack_of[h.id] in window_stacks]
+            if not window_hexes:
+                continue
 
-        raw_mol_rw = extract_submol_from_hexes(original_mol, window_hexes)
-        if raw_mol_rw:
-            frags = Chem.GetMolFrags(raw_mol_rw.GetMol(), asMols=True, sanitizeFrags=False)
-            if frags:
-                best_raw_mol = max(frags, key=lambda m: m.GetNumAtoms())
-                try:
-                    Chem.SanitizeMol(best_raw_mol)
-                    smi = Chem.MolToSmiles(best_raw_mol)
-                    if smi not in unique_raw_smiles:
-                        unique_raw_smiles.add(smi)
-                        raw_results.append(best_raw_mol)
-                except Exception:
-                    pass
+            capped_mols = _extract_armchair_q_window_capped_monomers(original_mol, window_hexes)
+            window_capped_results = []
+            for capped_mol in capped_mols:
+                frags = Chem.GetMolFrags(capped_mol, asMols=True, sanitizeFrags=True)
+                if not frags:
+                    continue
+                best = max(frags, key=lambda m: m.GetNumAtoms())
+                if best.GetNumAtoms() != capped_mol.GetNumAtoms():
+                    continue  # 必须是连通单分子
+                if not _accept_capped_monomer(best, "armchair"):
+                    continue
+                smi = Chem.MolToSmiles(best)
+                if smi in unique_capped_smiles:
+                    continue
+                unique_capped_smiles.add(smi)
+                capped_results.append(best)
+                window_capped_results.append(best)
 
-        capped_mols = _extract_armchair_capped_monomers(
-            original_mol, window_hexes, window_stacks, atom_to_stacks
-        )
-        for capped_mol in capped_mols:
-            frags = Chem.GetMolFrags(capped_mol, asMols=True, sanitizeFrags=True)
-            if not frags:
+            if not window_capped_results:
                 continue
-            best = max(frags, key=lambda m: m.GetNumAtoms())
-            if best.GetNumAtoms() != capped_mol.GetNumAtoms():
-                continue  # 必须是连通单分子
-            if not _accept_capped_monomer(best, "armchair"):
-                continue
-            smi = Chem.MolToSmiles(best)
-            if smi in unique_capped_smiles:
-                continue
-            unique_capped_smiles.add(smi)
-            capped_results.append(best)
+
+            raw_mol_rw = extract_submol_from_hexes(original_mol, window_hexes)
+            if raw_mol_rw:
+                frags = Chem.GetMolFrags(raw_mol_rw.GetMol(), asMols=True, sanitizeFrags=False)
+                if frags:
+                    best_raw_mol = max(frags, key=lambda m: m.GetNumAtoms())
+                    try:
+                        Chem.SanitizeMol(best_raw_mol)
+                        smi = Chem.MolToSmiles(best_raw_mol)
+                        if smi not in unique_raw_smiles:
+                            unique_raw_smiles.add(smi)
+                            raw_results.append(best_raw_mol)
+                    except Exception:
+                        pass
 
     if not raw_results:
-        result.failure_reason = "armchair: no valid raw monomer smiles generated"
+        result.failure_reason = f"armchair: no valid raw monomer smiles generated for q=1..{max_q}"
         return result
     if not capped_results:
-        result.failure_reason = "armchair: no valid capped monomer smiles generated"
+        result.failure_reason = f"armchair: no valid capped monomer smiles generated for q=1..{max_q}"
         return result
 
     _write_monomer_outputs(
@@ -685,6 +737,7 @@ def generate_monomer_smiles_periodic(original_mol, all_hexes: List[BenzeneHex],
         return _generate_armchair_monomers(
             original_mol, all_hexes,
             global_cutting_plan,
+            k,
             raw_smi_filename, capped_smi_filename, img_filename,
         )
 
