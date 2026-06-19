@@ -1,20 +1,12 @@
 import time
-from typing import List, Dict, Tuple, Optional
-from gnr_geometry import RibbonGeometry, get_ribbon_geometry
+from typing import List, Dict, Tuple
 from gnr_types import BenzeneHex
 
 class EdgeCuttingPathFinder:
-    def __init__(
-        self,
-        hexes_subset: List[BenzeneHex],
-        full_adj: Dict[int, List[int]],
-        k_cols: int,
-        geometry: Optional[RibbonGeometry] = None,
-    ):
+    def __init__(self, hexes_subset: List[BenzeneHex], full_adj: Dict[int, List[int]], k_cols: int):
         self.hexes = hexes_subset
         self.full_adj = full_adj
         self.k_cols = k_cols
-        self.geometry = geometry if geometry is not None else get_ribbon_geometry("zigzag", hexes_subset)
         self.id_to_hex = {h.id: h for h in hexes_subset}
         self.found_paths = []
         self.start_time = 0
@@ -23,8 +15,13 @@ class EdgeCuttingPathFinder:
         self.MAX_HORIZ_RUN = 2
         
         # 1. 计算上下边缘
-        self.top_row = self.geometry.top_row
-        self.bottom_row = self.geometry.bottom_row
+        all_rows = [h.row for h in self.hexes]
+        if all_rows:
+            self.top_row = min(all_rows)
+            self.bottom_row = max(all_rows)
+        else:
+            self.top_row = 0
+            self.bottom_row = 0
 
         # 2. 建立坐标映射表
         self.coord_map = {}
@@ -32,7 +29,14 @@ class EdgeCuttingPathFinder:
             self.coord_map[(h.row, h.relative_col)] = h.id
 
         # 3. 预计算每一行的边缘范围
-        self.row_bounds = self.geometry.row_bounds
+        self.row_bounds = {}
+        if self.hexes:
+            for h in self.hexes:
+                if h.row not in self.row_bounds:
+                    self.row_bounds[h.row] = {'min': h.relative_col, 'max': h.relative_col}
+                else:
+                    self.row_bounds[h.row]['min'] = min(self.row_bounds[h.row]['min'], h.relative_col)
+                    self.row_bounds[h.row]['max'] = max(self.row_bounds[h.row]['max'], h.relative_col)
 
         # 4. [关键修改] 动态学习合法的移动偏移量 (Offset Learning)
         # 蜂窝网格中，奇数行和偶数行的对齐方式不同，导致邻居的相对坐标 (dr, dc) 不同
@@ -63,12 +67,14 @@ class EdgeCuttingPathFinder:
             if not self.allowed_offsets_by_parity[1]: self.allowed_offsets_by_parity[1] = standard_offsets
 
     def _is_edge_hex(self, h: BenzeneHex) -> bool:
-        return self.geometry.is_lateral_edge_hex(h)
+        if h.row not in self.row_bounds: return False
+        bounds = self.row_bounds[h.row]
+        return (h.relative_col == bounds['min']) or (h.relative_col == bounds['max'])
 
     def find_all_paths(self):
         self.start_time = time.time()
         self.found_paths = []
-        top_hexes = self.geometry.start_hexes()
+        top_hexes = [h for h in self.hexes if h.row == self.top_row]
         for start_hex in sorted(top_hexes, key=lambda h: len(self.full_adj.get(h.id, []))):
             if self._should_stop(): break
             self._dfs(start_hex.id, {start_hex.id}, [], {start_hex.row}, 0)
@@ -78,7 +84,7 @@ class EdgeCuttingPathFinder:
         if self._should_stop(): return
         curr_h = self.id_to_hex[curr_id]
         
-        if self.geometry.reached_end(curr_h):
+        if curr_h.row == self.bottom_row:
             self.found_paths.append(path.copy())
             return
 
@@ -122,10 +128,12 @@ class EdgeCuttingPathFinder:
             
             if nei_h.row < curr_h.row: continue
 
-            is_horiz = self.geometry.is_period_move(curr_h, nei_h)
+            is_horiz = (nei_h.row == curr_h.row)
 
             if is_horiz:
-                if not self.geometry.period_move_allowed(curr_h, nei_h): continue
+                if curr_h.row == self.top_row: continue
+                if curr_h.row == self.bottom_row: continue
+                if self._is_edge_hex(curr_h) or self._is_edge_hex(nei_h): continue
                 
                 if current_horiz_run >= self.MAX_HORIZ_RUN: continue
                 new_horiz_run = current_horiz_run + 1
