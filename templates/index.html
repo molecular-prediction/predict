@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AI_for_gnr</title>
-  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}?v=api-toggle-2">
+  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}?v=input-mode-1">
 </head>
 <body>
   <main class="shell">
@@ -13,18 +13,50 @@
     </section>
 
     <section class="panel">
-      <form class="form" action="/run" method="post" enctype="multipart/form-data">
-        <label class="field">
-          <span>上传 smile 文件</span>
-          <input type="file" name="smile_file" accept=".smi,.smiles,.txt,text/plain" />
-        </label>
+      <form class="form" id="gnr-form" action="/run" method="post" enctype="multipart/form-data">
+        <fieldset class="input-mode-group">
+          <legend>输入方式</legend>
+          <label class="input-mode-option">
+            <input type="radio" name="input_mode" value="file" checked />
+            <span>上传文件</span>
+          </label>
+          <label class="input-mode-option">
+            <input type="radio" name="input_mode" value="text" />
+            <span>直接输入</span>
+          </label>
+          <label class="input-mode-option">
+            <input type="radio" name="input_mode" value="draw" />
+            <span>结构式绘制</span>
+          </label>
+        </fieldset>
 
-        <div class="divider">或者</div>
+        <section class="input-panel" data-input-panel="file">
+          <label class="field">
+            <span>上传 smile 文件</span>
+            <input type="file" name="smile_file" accept=".smi,.smiles,.txt,text/plain" />
+          </label>
+        </section>
 
-        <label class="field">
-          <span>直接输入 smile 码</span>
-          <textarea name="smile_text" rows="6" placeholder="在这里粘贴 smile 码"></textarea>
-        </label>
+        <section class="input-panel" data-input-panel="text" hidden>
+          <label class="field">
+            <span>直接输入 smile 码</span>
+            <textarea name="smile_text" rows="6" placeholder="在这里粘贴 smile 码"></textarea>
+          </label>
+        </section>
+
+        <section class="input-panel ketcher-panel" data-input-panel="draw" hidden>
+          <div class="ketcher-head">
+            <span>结构式绘制（Ketcher）</span>
+          </div>
+          <iframe
+            id="ketcher-frame"
+            class="ketcher-frame"
+            data-src="/static/vendor/ketcher/index.html"
+            title="Ketcher molecule editor"
+            sandbox="allow-scripts allow-same-origin"
+          ></iframe>
+          <div id="ketcher-status" class="empty">选择结构式绘制后加载 Ketcher；提交时自动读取 SMILES。</div>
+        </section>
 
         <label class="checkbox-field">
           <input type="checkbox" name="use_api" value="true" />
@@ -136,6 +168,116 @@
       {% endif %}
     {% endif %}
   </main>
+
+<script>
+(function() {
+  const form = document.getElementById("gnr-form");
+  const modeInputs = Array.from(document.querySelectorAll('input[name="input_mode"]'));
+  const panels = Array.from(document.querySelectorAll("[data-input-panel]"));
+  const frame = document.getElementById("ketcher-frame");
+  const statusEl = document.getElementById("ketcher-status");
+  const smilesInput = document.querySelector('textarea[name="smile_text"]');
+  const fileInput = document.querySelector('input[name="smile_file"]');
+  if (!form || !modeInputs.length || !panels.length || !frame || !statusEl || !smilesInput) return;
+
+  let ketcherReady = false;
+
+  function setKetcherStatus(text, isError) {
+    statusEl.textContent = text;
+    statusEl.classList.toggle("ketcher-error", Boolean(isError));
+  }
+
+  function getKetcher() {
+    try {
+      return frame.contentWindow && frame.contentWindow.ketcher;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function loadKetcher() {
+    if (!frame.getAttribute("src")) {
+      frame.setAttribute("src", frame.dataset.src);
+      setKetcherStatus("Ketcher 加载中...");
+    }
+  }
+
+  function currentMode() {
+    const selected = modeInputs.find((input) => input.checked);
+    return selected ? selected.value : "file";
+  }
+
+  function applyInputMode() {
+    const mode = currentMode();
+    for (const panel of panels) {
+      panel.hidden = panel.dataset.inputPanel !== mode;
+    }
+    if (fileInput) fileInput.disabled = mode !== "file";
+    smilesInput.disabled = mode === "file";
+    if (mode === "draw") loadKetcher();
+  }
+
+  async function syncKetcherToTextarea(options) {
+    const silent = options && options.silent;
+    const ketcher = getKetcher();
+    if (!ketcher || typeof ketcher.getSmiles !== "function") {
+      if (!silent) setKetcherStatus("Ketcher 尚未加载完成，或浏览器阻止访问 iframe。", true);
+      return false;
+    }
+    try {
+      const smiles = (await ketcher.getSmiles()).trim();
+      if (!smiles) {
+        if (!silent) setKetcherStatus("当前绘图区为空。", true);
+        return false;
+      }
+      smilesInput.value = smiles;
+      setKetcherStatus("已写入 SMILES。");
+      return true;
+    } catch (error) {
+      if (!silent) setKetcherStatus("无法从 Ketcher 读取 SMILES。", true);
+      return false;
+    }
+  }
+
+  window.addEventListener("message", function(event) {
+    if (event.source === frame.contentWindow && event.data && event.data.eventType === "init") {
+      ketcherReady = true;
+      setKetcherStatus("Ketcher 已就绪，可绘制结构后写入 SMILES。");
+    }
+  });
+
+  frame.addEventListener("load", function() {
+    setTimeout(function() {
+      if (!ketcherReady && getKetcher()) {
+        ketcherReady = true;
+        setKetcherStatus("Ketcher 已就绪，可绘制结构后写入 SMILES。");
+      }
+    }, 600);
+  });
+
+  for (const input of modeInputs) {
+    input.addEventListener("change", applyInputMode);
+  }
+
+  form.addEventListener("submit", async function(event) {
+    const mode = currentMode();
+    if (mode === "file") return;
+    if (mode === "text") return;
+
+    event.preventDefault();
+    loadKetcher();
+    const synced = await syncKetcherToTextarea();
+    if (synced) {
+      smilesInput.disabled = false;
+      if (fileInput) fileInput.disabled = true;
+      form.submit();
+      return;
+    }
+  });
+
+  applyInputMode();
+})();
+</script>
 
 {% if judging_async and run_id %}
 <script>

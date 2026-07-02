@@ -22,6 +22,24 @@ Icon?
 /predict_smile_raw/
 /ppt/
 /__pycache__/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.coverage
+htmlcov/
+
+# ===== Python local environments =====
+.venv/
+venv/
+env/
+ENV/
+conda-meta/
+pip-wheel-metadata/
+
 # ===== Go 构建文件 =====
 /bin/
 /build/
