@@ -62,8 +62,8 @@ python app.py
 
 Open:
 
-```
-http://127.0.0.1:8000
+```text
+http://localhost:8000
 ```
 
 The Web UI supports exactly one input mode per run:
