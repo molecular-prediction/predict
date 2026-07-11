@@ -34,11 +34,15 @@ cd AIForScience-git
 conda create -n AIforScience python=3.11 -y
 conda activate AIforScience
 
-conda install -c conda-forge rdkit -y
 pip install -r requirements.txt
 ```
 
-Do not use `requirements-pip.txt` as the primary install file on a new machine. It contains machine-specific local build paths from a prior environment export.
+`requirements.txt` is the single dependency file for new installs on Windows and macOS. It uses PyPI package names only and does not contain machine-specific conda export paths. If RDKit wheel installation fails on a specific platform/Python combination, install RDKit from conda-forge first and then rerun `pip install -r requirements.txt`:
+
+```bash
+conda install -c conda-forge rdkit -y
+pip install -r requirements.txt
+```
 
 If you are on the existing development machine, the known environment path is:
 

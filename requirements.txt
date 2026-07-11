@@ -1,16 +1,16 @@
-contourpy==1.3.1
-cycler==0.12.1
-fastapi==0.116.1
-fonttools==4.60.1
-kiwisolver==1.4.9
-matplotlib==3.10.0
-numpy==2.1.3
-packaging==25.0
-pillow==11.1.0
-python-multipart==0.0.20
-pyparsing==3.2.5
-python-dateutil==2.9.0.post0
-six==1.17.0
-jinja2==3.1.6
-openai>=1.0.0
-uvicorn==0.35.0
+# Cross-platform runtime dependencies for Python 3.11+.
+#
+# This file intentionally lists direct project dependencies only. Packages such
+# as starlette, pydantic, contourpy, pyparsing, and python-dateutil are resolved
+# as transitive dependencies by FastAPI or Matplotlib. Avoid committing
+# platform-specific `package @ file:///...` entries from local conda exports.
+
+fastapi>=0.116,<1.0
+jinja2>=3.1,<4.0
+matplotlib>=3.9,<4.0
+numpy>=2.0,<3.0
+openai>=1.0,<2.0
+pillow>=11.0,<12.0
+python-multipart>=0.0.20,<1.0
+rdkit>=2024.9.6
+uvicorn>=0.35,<1.0
