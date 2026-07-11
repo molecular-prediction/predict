@@ -56,7 +56,7 @@ class OpenAILLMProvider:
         if not api_key:
             return None
 
-        base_url = _get_env("LLM_BASE_URL", "LLM_BASE_URL", "OPENAI_BASE_URL")
+        base_url = _get_env("LLN_BASE_URL", "LLM_BASE_URL", "OPENAI_BASE_URL")
         model = _get_env("LLM_MODEL_NAME", "OPENAI_MODEL")
         try:
             return cls(model=model, api_key=api_key, base_url=base_url)
