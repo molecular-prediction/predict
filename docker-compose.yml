@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    container_name: gnr-predict
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      # 将输出目录挂载到宿主机，方便查看生成的文件
+      - ./photo:/app/photo
+      - ./predict_smile_raw:/app/predict_smile_raw
+      - ./predict_smile_capped:/app/predict_smile_capped
+      - ./monomer_imgs:/app/monomer_imgs
