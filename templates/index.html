@@ -111,7 +111,13 @@
               <div class="block">
                 <h3>Capped SMILES ({{ item.capped_smiles|length }} structures)</h3>
                 {% for smi in item.capped_smiles %}
+                  {% set idx = loop.index0 %}
                   <div class="mono" style="font-weight:600;">{{ smi }}</div>
+                  {% if not judging_async and item.monomer_images and idx < item.monomer_images|length %}
+                    <a class="image-link" href="{{ item.monomer_images[idx] }}" target="_blank" rel="noreferrer" style="display:block;margin:6px 0;">
+                      <img src="{{ item.monomer_images[idx] }}" alt="monomer {{ loop.index }}" style="max-width:300px;">
+                    </a>
+                  {% endif %}
                   {% if not loop.last %}<div style="margin:6px 0;"></div>{% endif %}
                 {% endfor %}
               </div>
