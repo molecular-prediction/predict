@@ -1,5 +1,7 @@
+import json
 import logging
 import os
+import re
 import tempfile
 import threading
 import time
@@ -121,6 +123,99 @@ def _to_web_url(path: Optional[str]) -> Optional[str]:
     return f"/{rel}"
 
 
+def _parse_scores(judgment_text: str) -> dict:
+    """从 LLM 返回的 JSON 中提取评分。兼容多种 LLM 随意发挥的字段名。"""
+    if not judgment_text:
+        return {}
+    data = None
+    try:
+        data = json.loads(judgment_text.strip())
+    except json.JSONDecodeError:
+        pass
+    if data is None:
+        m = re.search(r'```(?:json)?\s*\n?([\s\S]*?)\n?```', judgment_text)
+        if m:
+            try:
+                data = json.loads(m.group(1).strip())
+            except json.JSONDecodeError:
+                pass
+    if data is None:
+        m = re.search(r'\{[\s\S]*\}', judgment_text)
+        if m:
+            try:
+                data = json.loads(m.group())
+            except json.JSONDecodeError:
+                pass
+    if not isinstance(data, dict):
+        return {}
+
+    def _to_num(v):
+        """把可能是字符串的数字转成 float。"""
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            return float(v)
+        if isinstance(v, str):
+            try:
+                return float(v)
+            except (ValueError, TypeError):
+                pass
+        return None
+
+    # --- 找维度评分 dict ---
+    dim_scores = {}
+    for key in ("维度评分", "评分", "scores", "dimension_scores"):
+        val = data.get(key)
+        if isinstance(val, dict):
+            dim_scores = {k: _to_num(v) for k, v in val.items()}
+            dim_scores = {k: v for k, v in dim_scores.items() if v is not None}
+            if dim_scores:
+                break
+
+    # --- 找总分 ---
+    overall = 0
+    for key in ("总分", "合成难度评分", "total", "overall"):
+        n = _to_num(data.get(key))
+        if n is not None:
+            overall = n
+            break
+    # 兜底：如果 "评分" / "score" 是单个值（注意 0 是合法分数）
+    if not overall:
+        n = _to_num(data.get("评分"))
+        if n is None:
+            n = _to_num(data.get("score"))
+        if n is not None:
+            overall = n
+    # 兜底：从维度评分算均分
+    if not overall and dim_scores:
+        overall = round(sum(dim_scores.values()) / len(dim_scores), 1)
+
+    # --- 找总结 ---
+    summary = ""
+    for key in ("总结", "summary"):
+        val = data.get(key)
+        if isinstance(val, str) and val.strip():
+            summary = val.strip()
+            break
+
+    # --- 找理由 ---
+    reason = ""
+    for key in ("理由", "reason"):
+        val = data.get(key)
+        if isinstance(val, str) and val.strip():
+            reason = val.strip()
+            break
+
+    # 如果只有维度分没有总分，自动算均分
+    if not overall and dim_scores:
+        overall = round(sum(dim_scores.values()) / len(dim_scores), 1)
+
+    return {
+        "scores": dim_scores,
+        "overall": overall,
+        "summary": summary,
+        "reason": reason,
+    }
+
+
 def _artifact_to_view(item):
     return {
         "base_name": item.base_name,
@@ -139,6 +234,7 @@ def _artifact_to_view(item):
                 "model": judgement.model,
                 "status": judgement.status,
                 "error": judgement.error,
+                "parsed": _parse_scores(judgement.judgment),
             }
             for judgement in item.smile_judgements
         ],
@@ -163,7 +259,8 @@ def _judge_artifacts_background(run_id: str, artifacts):
             slots.append({"smile": smile, "judgment": "", "model": "",
                           "status": "pending", "error": ""})
             tasks.append((art_idx, slot_idx, smile))
-        store["artifacts"].append({"base_name": item.base_name, "judgements": slots})
+        store["artifacts"].append({"base_name": item.base_name, "judgements": slots,
+                                 "monomer_images": [_to_web_url(p) for p in item.monomer_images]})
 
     if provider is None:
         # 无 provider，直接把全部槽位标记为 disabled
@@ -183,11 +280,13 @@ def _judge_artifacts_background(run_id: str, artifacts):
             r = provider.judge_smiles(smile)
             return {"smile": r.smile, "judgment": r.judgment, "model": r.model,
                     "status": r.status, "error": r.error or "",
-                    "prompt_tokens": r.prompt_tokens, "completion_tokens": r.completion_tokens}
+                    "prompt_tokens": r.prompt_tokens, "completion_tokens": r.completion_tokens,
+                    "parsed": _parse_scores(r.judgment)}
         except Exception as exc:
             return {"smile": smile, "judgment": "", "model": provider.model,
                     "status": "error", "error": str(exc),
-                    "prompt_tokens": 0, "completion_tokens": 0}
+                    "prompt_tokens": 0, "completion_tokens": 0,
+                    "parsed": {}}
 
     total_prompt = 0
     total_completion = 0
