@@ -538,6 +538,10 @@ details.capped-details .capped-list {
   line-height: 1.6;
 }
 
+.result-unit {
+  padding: 4px 0;
+}
+
 /* ── Thumbs gallery ──────────────────────────── */
 
 .thumbs {

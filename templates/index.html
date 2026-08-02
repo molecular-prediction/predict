@@ -107,44 +107,45 @@
                 {% endif %}
               </div>
 
+              {% if item.capped_smiles %}
               <div class="block">
-                {% if item.capped_smiles %}
-                  <details class="capped-details">
-                    <summary>Capped SMILES ({{ item.capped_smiles|length }} structures)</summary>
-                    <div class="capped-list">
-                      {% for smi in item.capped_smiles %}
-                        <div class="capped-item">
-                          <div class="mono">{{ smi }}</div>
-                          {% if loop.index0 < item.monomer_images|length %}
-                            <a class="image-link" href="{{ item.monomer_images[loop.index0] }}" target="_blank" rel="noreferrer">
-                              <img src="{{ item.monomer_images[loop.index0] }}" alt="monomer {{ loop.index }}">
-                            </a>
-                          {% endif %}
-                        </div>
-                      {% endfor %}
-                    </div>
-                  </details>
-                {% else %}
-                  <h3>Capped SMILES</h3>
-                  <div class="empty">暂无</div>
-                {% endif %}
+                <h3>Capped SMILES ({{ item.capped_smiles|length }} structures)</h3>
+                {% for smi in item.capped_smiles %}
+                  <div class="mono" style="font-weight:600;">{{ smi }}</div>
+                  {% if not loop.last %}<div style="margin:6px 0;"></div>{% endif %}
+                {% endfor %}
               </div>
+              {% endif %}
 
               <div class="block" data-judge-block="{{ item.base_name }}">
                 <h3>LLM 评判</h3>
                 {% if item.smile_judgements %}
                   {% for judgement in item.smile_judgements %}
+                    {% set idx = loop.index0 %}
                     <div class="judge">
                       <div class="mono">{{ judgement.smile }}</div>
                       <div class="judge-meta">
                         <span>model: {{ judgement.model or '未配置' }}</span>
                         <span>status: {{ judgement.status }}</span>
                       </div>
+                      {% if judgement.parsed %}
+                        {% if judgement.parsed.scores %}
+                          <div class="judge-text">各维度评分：{% for dim, val in judgement.parsed.scores.items() %}{{ dim }}: {{ val }}{% if not loop.last %}，{% endif %}{% endfor %}</div>
+                        {% endif %}
+                        {% if judgement.parsed.overall is not none %}
+                          <div class="judge-text">总分：{{ judgement.parsed.overall }} 分</div>
+                        {% endif %}
+                      {% endif %}
                       {% if judgement.judgment %}
                         <div class="judge-text">{{ judgement.judgment }}</div>
                       {% endif %}
                       {% if judgement.error %}
                         <div class="judge-error">{{ judgement.error }}</div>
+                      {% endif %}
+                      {% if item.monomer_images and idx < item.monomer_images|length %}
+                        <a class="image-link" href="{{ item.monomer_images[idx] }}" target="_blank" rel="noreferrer" style="display:block;margin-top:8px;">
+                          <img src="{{ item.monomer_images[idx] }}" alt="monomer" style="max-width:300px;">
+                        </a>
                       {% endif %}
                     </div>
                   {% endfor %}
@@ -155,13 +156,7 @@
                 {% endif %}
               </div>
 
-              <div class="thumbs">
-                {% for img in item.monomer_images %}
-                  <a href="{{ img }}" target="_blank" rel="noreferrer">
-                    <img src="{{ img }}" alt="monomer">
-                  </a>
-                {% endfor %}
-              </div>
+
             </article>
           {% endfor %}
         </section>
@@ -287,32 +282,76 @@
   const statusEl = document.getElementById("judge-status");
   const tokenEl = document.getElementById("token-usage");
 
+  var _allScores = [];  // [{label, score}]
+
   function renderJudgements(data) {
     if (!data.artifacts) return [0, 0];
-    let totalDone = 0;
-    let totalExpected = 0;
-    for (const art of data.artifacts) {
-      const block = document.querySelector('[data-judge-block="' + art.base_name + '"]');
+    _allScores = [];
+    // 预分配全局序号，按页面顺序固定，不受并行完成顺序影响
+    var idxMap = {};
+    var counter = 0;
+    for (var ai = 0; ai < data.artifacts.length; ai++) {
+      for (var ji = 0; ji < data.artifacts[ai].judgements.length; ji++) {
+        idxMap[ai + '_' + ji] = ++counter;
+      }
+    }
+    var totalDone = 0;
+    var totalExpected = 0;
+    for (var ai = 0; ai < data.artifacts.length; ai++) {
+      var art = data.artifacts[ai];
+      var block = document.querySelector('[data-judge-block="' + art.base_name + '"]');
       if (!block) continue;
       totalExpected += art.judgements.length;
       if (art.judgements.length === 0) continue;
-      let html = '<h3>LLM 评判</h3>';
-      for (const j of art.judgements) {
-        const status = j.status || 'pending';
+      var html = '<h3>LLM 评判</h3>';
+      for (var ji = 0; ji < art.judgements.length; ji++) {
+        var j = art.judgements[ji];
+        var status = j.status || 'pending';
         if (status === 'pending') {
-          html += '<div class="judge"><div class="mono">' + j.smile + '</div><div class="empty judge-loading">评判中...</div></div>';
+          html += '<div class="judge"><div class="mono">' + j.smile + '</div><div class="empty judge-loading">评判中...</div>';
+          if (art.monomer_images && ji < art.monomer_images.length) {
+            html += '<a class="image-link" href="' + art.monomer_images[ji] + '" target="_blank" rel="noreferrer" style="display:block;margin-top:8px;"><img src="' + art.monomer_images[ji] + '" alt="monomer" style="max-width:300px;"></a>';
+          }
+          html += '</div>';
           continue;
         }
         totalDone += 1;
+        var label = '结果' + idxMap[ai + '_' + ji];
+        // 收集评分，带上页面顺序标签
+        var scoreHTML = '';
+        if (j.parsed) {
+          if (j.parsed.scores && Object.keys(j.parsed.scores).length > 0) {
+            var keys = Object.keys(j.parsed.scores), parts = [];
+            for (var k = 0; k < keys.length; k++) {
+              parts.push(keys[k] + ': ' + j.parsed.scores[keys[k]]);
+            }
+            scoreHTML += '<div class="judge-text">各维度评分：' + parts.join('，') + '</div>';
+            var avg = j.parsed.overall;
+            if (!avg) {
+              var sum = 0;
+              for (var k = 0; k < keys.length; k++) sum += j.parsed.scores[keys[k]];
+              avg = Math.round(sum / keys.length * 10) / 10;
+            }
+            scoreHTML += '<div class="judge-text">总分：' + avg + ' 分</div>';
+            _allScores.push({label: label, score: avg});
+          } else if (typeof j.parsed.overall === 'number') {
+            scoreHTML += '<div class="judge-text">总分：' + j.parsed.overall + ' 分</div>';
+            _allScores.push({label: label, score: j.parsed.overall});
+          }
+        }
         html += '<div class="judge">';
-        html += '<div class="mono">' + j.smile + '</div>';
+        html += '<div class="mono">' + j.smile + ' <span style="font-weight:700;font-size:14px;color:#000">[' + label + ']</span></div>';
         html += '<div class="judge-meta"><span>model: ' + (j.model || '未配置') + '</span> <span>status: ' + status + '</span>';
         if (j.prompt_tokens || j.completion_tokens) {
           html += ' <span>tokens: ' + (j.prompt_tokens || 0) + ' 入 + ' + (j.completion_tokens || 0) + ' 出</span>';
         }
         html += '</div>';
+        html += scoreHTML;
         if (j.judgment) html += '<div class="judge-text">' + j.judgment + '</div>';
         if (j.error) html += '<div class="judge-error">' + j.error + '</div>';
+        if (art.monomer_images && ji < art.monomer_images.length) {
+          html += '<a class="image-link" href="' + art.monomer_images[ji] + '" target="_blank" rel="noreferrer" style="display:block;margin-top:8px;"><img src="' + art.monomer_images[ji] + '" alt="monomer" style="max-width:300px;"></a>';
+        }
         html += '</div>';
       }
       block.innerHTML = html;
@@ -325,8 +364,20 @@
       tokenEl.textContent = "";
       return;
     }
-    const prefix = done ? '总 Token 用量: ' : '累计 Token 用量: ';
-    tokenEl.textContent = prefix + usage.prompt_tokens + ' 入 + ' + usage.completion_tokens + ' 出 = ' + usage.total_tokens + ' total (模型: ' + usage.model + ')';
+    var prefix = done ? '总 Token 用量: ' : '累计 Token 用量: ';
+    var text = prefix + usage.prompt_tokens + ' 入 + ' + usage.completion_tokens + ' 出 = ' + usage.total_tokens + ' total (模型: ' + usage.model + ')';
+    if (_allScores.length > 0) {
+      _allScores.sort(function(a, b) { return b.score - a.score; });
+      var rankLine = '';
+      for (var i = 0; i < _allScores.length; i++) {
+        if (i > 0) {
+          rankLine += _allScores[i].score === _allScores[i-1].score ? ' = ' : ' > ';
+        }
+        rankLine += _allScores[i].label + '(' + _allScores[i].score + '分)';
+      }
+      text += '\n评分排名（高分优先）：' + rankLine;
+    }
+    tokenEl.textContent = text;
   }
 
   let timer = setInterval(async function() {
